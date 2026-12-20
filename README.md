@@ -4,7 +4,7 @@
 
 A command-line tool for downloading manga volumes and chapters from MangaFire as CBZ archives.
 
-**Built on [`gallery-dl`](https://github.com/mikf/gallery-dl).** MangaFire Downloader relies on the `gallery-dl` project for its underlying extraction and download capabilities. This project would not exist in its current form without the work of the `gallery-dl` developers and contributors.
+**Thanks to [`gallery-dl`](https://github.com/mikf/gallery-dl).** MangaFire Downloader started on top of the `gallery-dl` project, and this project would not exist in its current form without the work of its developers and contributors. Since MangaFire's December 2026 redesign, downloads use a built-in downloader for MangaFire's new API by default; `gallery-dl` remains available with `--backend gallery-dl`.
 
 > **Latest release:** [v0.5.0](https://github.com/Osanticide/mangafire-dl/releases/tag/v0.5.0). Install from [PyPI](https://pypi.org/project/mangafire-dl/) or download the [Windows portable ZIP](https://github.com/Osanticide/mangafire-dl/releases/download/v0.5.0/mangafire-dl-windows-x64-0.5.0.zip).
 
@@ -12,7 +12,10 @@ A command-line tool for downloading manga volumes and chapters from MangaFire as
 
 - Download individual volumes or chapters directly from their MangaFire URLs.
 - Select volumes or chapters from a manga page by number, range, or a combination of both.
-- Save downloads as CBZ archives.
+- Save downloads as CBZ archives (with `ComicInfo.xml` metadata for comic readers), ZIP archives, or folders of images.
+- Resume interrupted runs: files already on disk are skipped, and unfinished files are never left looking complete.
+- Keep going when one item fails, with retries and timeouts tuned for slow or unstable connections.
+- List the languages available for a manga.
 - Choose a custom output directory.
 - Use the command-line interface on supported Python environments or the portable Windows build without installing Python.
 
@@ -111,6 +114,18 @@ mangafire-dl URL [--lang LANGUAGE] [--volumes SELECTION | --chapters SELECTION] 
 | `--volumes SELECTION` | Volumes to download from a manga page. Mutually exclusive with `--chapters`. |
 | `--chapters SELECTION` | Chapters to download from a manga page. Mutually exclusive with `--volumes`. |
 | `--output PATH` | Output directory. Defaults to the operating system's Downloads directory. |
+| `--list TYPE` | List available `volumes` or `chapters` for `--lang`, or the available `languages`, without downloading. |
+| `--format FORMAT` | `cbz` (default), `zip`, or `folder` (a folder of images). |
+| `--prefer TYPE` | When a chapter has both an `official` and an `unofficial` release, which one to pick first. Default: `official`. |
+| `--overwrite` | Download files again even if they already exist. By default existing files are skipped, so re-running a command resumes it. |
+| `--dry-run` | Show which files would be downloaded, and where, without downloading anything. |
+| `--fail-fast` | Stop at the first failed volume or chapter. By default the remaining items are still downloaded and failures are listed at the end. |
+| `--retries N` | Retries for failed or throttled requests, with increasing delays. Default: `3`. |
+| `--timeout SECONDS` | Timeout for each request. Default: `30`. |
+| `--concurrency N` | Page images downloaded in parallel for each volume or chapter. Default: `4`. Use `1` on very poor connections. |
+| `--backend NAME` | `native` (default) or `gallery-dl`. The `gallery-dl` backend only supports `--format cbz`. |
+| `-q`, `--quiet` | Only print errors and the final summary. |
+| `--debug` | Print full tracebacks when something goes wrong (useful for bug reports). |
 | `--help` | Show command-line help. |
 | `--version` | Show the installed version. |
 
@@ -158,7 +173,10 @@ Volume numbers are normally padded to two digits and chapter numbers to three di
 - **A manga-page URL is rejected:** include `--lang` and either `--volumes` or `--chapters`.
 - **A direct volume or chapter URL is rejected when options are supplied:** direct resource URLs cannot be combined with `--lang`, `--volumes`, or `--chapters`.
 - **No resources are found:** check the selected language and the volume/chapter numbers available on MangaFire.
-- **A request fails:** check your internet connection and whether MangaFire is reachable, then retry. Site responses and available resources can change.
+- **A request fails:** check your internet connection and whether MangaFire is reachable, then retry. On slow or unstable connections, raise `--retries` and `--timeout`.
+- **"MangaFire appears to have changed its website or API" (exit code 4):** the site changed in a way this version does not support. Update mangafire-dl or check the issue tracker.
+- **Some items failed (exit code 6):** the failed volumes or chapters are listed at the end. Run the same command again: finished files are skipped and only the missing ones are downloaded.
+- **Exit codes:** `0` success, `1` error, `2` invalid arguments, `3` network error, `4` site changed, `5` rate limited, `6` some downloads failed, `130` interrupted.
 - **The portable build fails to start:** extract the complete ZIP and keep `mangafire-dl.exe`, `Executar.bat`, and `_internal` in the same folder.
 
 ## Limitations

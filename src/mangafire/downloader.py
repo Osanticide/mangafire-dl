@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tempfile
@@ -16,12 +17,31 @@ class GalleryDLNotFoundError(RuntimeError):
         super().__init__(f"Could not find the gallery-dl dependency '{executable}'.")
 
 
+# gallery-dl combines these bit flags in its exit status.
+GALLERY_DL_STATUS_REASONS = (
+    (4, "the page or API request failed (HTTP error or item not found)"),
+    (8, "a Cloudflare/captcha challenge blocked the request"),
+    (16, "authentication or authorization is required"),
+    (32, "the input or a format option was invalid"),
+    (64, "one or more images failed to download"),
+)
+
+
+def describe_gallery_dl_status(returncode: int) -> str | None:
+    """Explains a gallery-dl exit status in words, when it is known."""
+
+    reasons = [text for bit, text in GALLERY_DL_STATUS_REASONS if returncode & bit]
+
+    return "; ".join(reasons) or None
+
+
 class GalleryDLDownloadError(RuntimeError):
     """Indica que o gallery-dl terminou com erro."""
 
     def __init__(self, url: str, returncode: int) -> None:
         self.url = url
         self.returncode = returncode
+        self.reason = describe_gallery_dl_status(returncode)
 
         super().__init__(f"gallery-dl exited with code {returncode} for URL: {url}")
 
@@ -54,8 +74,34 @@ class GalleryDLArchiveNameError(RuntimeError):
         )
 
 
+def _move_atomically(source: Path, destination: Path) -> None:
+    """Moves a file so that ``destination`` is never left half-written.
+
+    The file is first copied next to the destination as ``<name>.part`` and
+    then renamed in one step, so an interrupted run leaves at most a
+    ``.part`` file behind, never a truncated CBZ that looks complete.
+    """
+
+    partial = destination.with_name(destination.name + ".part")
+
+    try:
+        shutil.move(str(source), str(partial))
+        os.replace(partial, destination)
+    except BaseException:
+        partial.unlink(missing_ok=True)
+        raise
+
+
 class GalleryDLDownloader:
     """Executa o gallery-dl como biblioteca Python."""
+
+    def __init__(
+        self,
+        retries: int | None = None,
+        timeout: float | None = None,
+    ) -> None:
+        self.retries = retries
+        self.timeout = timeout
 
     def download(
         self,
@@ -78,10 +124,7 @@ class GalleryDLDownloader:
                 temporary_directory,
             )
 
-            shutil.move(
-                str(archive),
-                str(destination),
-            )
+            _move_atomically(archive, destination)
 
         return destination
 
@@ -108,21 +151,20 @@ class GalleryDLDownloader:
 
             destination = destination_directory / archive.name
 
-            shutil.move(
-                str(archive),
-                str(destination),
-            )
+            _move_atomically(archive, destination)
 
         return destination
 
-    @staticmethod
     def _download_archive(
+        self,
         url: str,
         temporary_directory: str | Path,
     ) -> Path:
         """Executa o download em um ambiente de configuração controlado."""
 
-        # Não carrega os arquivos de configuração pessoais do gallery-dl.
+        # gallery-dl keeps its configuration in a process-wide global. Start
+        # from a clean state so the user's personal gallery-dl config files
+        # cannot change where or how files are written.
         config.clear()
 
         config.set(
@@ -141,6 +183,12 @@ class GalleryDLDownloader:
                 }
             ],
         )
+
+        if self.retries is not None:
+            config.set(("extractor",), "retries", self.retries)
+
+        if self.timeout is not None:
+            config.set(("extractor",), "timeout", self.timeout)
 
         download_job = job.DownloadJob(url)
         returncode = download_job.run()

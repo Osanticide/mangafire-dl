@@ -62,6 +62,7 @@ def test_download_uses_python_api_and_moves_cbz(
             return_value=[archive],
         ),
         patch("mangafire.downloader.shutil.move") as mock_move,
+        patch("mangafire.downloader.os.replace") as mock_replace,
     ):
         result = downloader.download(URL, destination)
 
@@ -73,7 +74,9 @@ def test_download_uses_python_api_and_moves_cbz(
     mock_job.return_value.run.assert_called_once_with()
 
     assert_gallery_dl_configuration(mock_set)
-    mock_move.assert_called_once_with(str(archive), str(destination))
+    partial = destination.with_name(destination.name + ".part")
+    mock_move.assert_called_once_with(str(archive), str(partial))
+    mock_replace.assert_called_once_with(partial, destination)
 
 
 def test_download_raises_when_gallery_dl_returns_error(
@@ -139,6 +142,7 @@ def test_download_to_directory_preserves_archive_name(
             return_value=[archive],
         ),
         patch("mangafire.downloader.shutil.move") as mock_move,
+        patch("mangafire.downloader.os.replace") as mock_replace,
     ):
         result = downloader.download_to_directory(
             URL,
@@ -152,7 +156,53 @@ def test_download_to_directory_preserves_archive_name(
 
     mock_job.assert_called_once_with(URL)
     assert_gallery_dl_configuration(mock_set)
-    mock_move.assert_called_once_with(str(archive), str(expected))
+    partial = expected.with_name(expected.name + ".part")
+    mock_move.assert_called_once_with(str(archive), str(partial))
+    mock_replace.assert_called_once_with(partial, expected)
+
+
+def test_failed_move_leaves_no_partial_file(tmp_path, gallery_dl_mocks):
+    downloader = GalleryDLDownloader()
+    destination = tmp_path / "Bleach - Volume 73.cbz"
+    partial = destination.with_name(destination.name + ".part")
+
+    def interrupted_move(source, target):
+        Path(target).write_bytes(b"half a file")
+        raise OSError("disk full")
+
+    with (
+        patch("mangafire.downloader.Path.rglob", return_value=[Path("t/v73.cbz")]),
+        patch("mangafire.downloader.shutil.move", side_effect=interrupted_move),
+        pytest.raises(OSError),
+    ):
+        downloader.download(URL, destination)
+
+    assert not partial.exists()
+    assert not destination.exists()
+
+
+def test_network_options_are_passed_to_gallery_dl(tmp_path, gallery_dl_mocks):
+    _, mock_set, _ = gallery_dl_mocks
+    downloader = GalleryDLDownloader(retries=6, timeout=60)
+
+    with (
+        patch("mangafire.downloader.Path.rglob", return_value=[Path("t/v73.cbz")]),
+        patch("mangafire.downloader.shutil.move"),
+        patch("mangafire.downloader.os.replace"),
+    ):
+        downloader.download(URL, tmp_path / "v.cbz")
+
+    settings = {call.args[1]: call.args[2] for call in mock_set.call_args_list}
+    assert settings["retries"] == 6
+    assert settings["timeout"] == 60
+
+
+def test_gallery_dl_error_explains_status_bits():
+    error = GalleryDLDownloadError(url=URL, returncode=4 | 8)
+
+    assert "HTTP error" in error.reason
+    assert "Cloudflare" in error.reason
+    assert GalleryDLDownloadError(url=URL, returncode=1).reason is None
 
 
 def test_parse_volume_archive_number():

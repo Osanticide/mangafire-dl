@@ -11,7 +11,7 @@ readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 requires-python = ">=3.10"
-dependencies = ["gallery-dl>=1.32.15,<2", "requests>=2.32,<3"]
+dependencies = ["cryptography>=42", "gallery-dl>=1.32.15,<2", "requests>=2.32,<3"]
 
 [project.optional-dependencies]
 dev = ["pytest>=9,<10", "build>=1.2,<2", "pyinstaller>=6.15,<7"]
