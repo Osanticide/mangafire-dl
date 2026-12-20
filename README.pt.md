@@ -4,7 +4,7 @@
 
 Uma ferramenta de linha de comando para baixar volumes e capítulos do MangaFire como arquivos CBZ.
 
-**Construído sobre o [`gallery-dl`](https://github.com/mikf/gallery-dl).** O MangaFire Downloader depende do projeto `gallery-dl` para a infraestrutura de extração e download. Este projeto não existiria em sua forma atual sem o trabalho dos desenvolvedores e contribuidores do `gallery-dl`.
+**Agradecimentos ao [`gallery-dl`](https://github.com/mikf/gallery-dl).** O MangaFire Downloader começou sobre o projeto `gallery-dl`, e este projeto não existiria em sua forma atual sem o trabalho de seus desenvolvedores e contribuidores. Desde a reformulação do MangaFire em dezembro de 2026, os downloads usam por padrão um downloader próprio para a nova API do MangaFire; o `gallery-dl` continua disponível com `--backend gallery-dl`.
 
 > **Última versão:** [v0.5.0](https://github.com/Osanticide/mangafire-dl/releases/tag/v0.5.0). Instale pelo [PyPI](https://pypi.org/project/mangafire-dl/) ou baixe o [ZIP portátil para Windows](https://github.com/Osanticide/mangafire-dl/releases/download/v0.5.0/mangafire-dl-windows-x64-0.5.0.zip).
 
@@ -12,7 +12,10 @@ Uma ferramenta de linha de comando para baixar volumes e capítulos do MangaFire
 
 - Baixar volumes ou capítulos individuais diretamente por suas URLs do MangaFire.
 - Selecionar volumes ou capítulos em uma página de mangá por número, intervalo ou combinação dos dois.
-- Salvar os downloads como arquivos CBZ.
+- Salvar os downloads como arquivos CBZ (com metadados `ComicInfo.xml` para leitores de quadrinhos), arquivos ZIP ou pastas de imagens.
+- Retomar execuções interrompidas: arquivos já baixados são ignorados, e arquivos incompletos nunca ficam parecendo completos.
+- Continuar quando um item falha, com novas tentativas e tempos limite pensados para conexões lentas ou instáveis.
+- Listar os idiomas disponíveis de um mangá.
 - Escolher um diretório de saída personalizado.
 - Usar a interface de linha de comando em ambientes Python compatíveis ou a versão portátil para Windows sem instalar Python.
 
@@ -111,6 +114,18 @@ mangafire-dl URL [--lang LANGUAGE] [--volumes SELECTION | --chapters SELECTION] 
 | `--volumes SELECTION` | Volumes a baixar a partir de uma página de mangá. Não pode ser usado junto com `--chapters`. |
 | `--chapters SELECTION` | Capítulos a baixar a partir de uma página de mangá. Não pode ser usado junto com `--volumes`. |
 | `--output PATH` | Diretório de saída. Por padrão, usa o diretório Downloads do sistema operacional. |
+| `--list TYPE` | Lista os `volumes` ou `chapters` disponíveis para `--lang`, ou os idiomas disponíveis (`languages`), sem baixar. |
+| `--format FORMAT` | `cbz` (padrão), `zip` ou `folder` (uma pasta de imagens). |
+| `--prefer TYPE` | Quando um capítulo tem versão `official` e `unofficial`, qual escolher primeiro. Padrão: `official`. |
+| `--overwrite` | Baixa novamente arquivos que já existem. Por padrão, arquivos existentes são ignorados, então repetir um comando retoma o download. |
+| `--dry-run` | Mostra quais arquivos seriam baixados, e onde, sem baixar nada. |
+| `--fail-fast` | Para no primeiro volume ou capítulo que falhar. Por padrão, os itens restantes continuam sendo baixados e as falhas são listadas no final. |
+| `--retries N` | Novas tentativas para requisições que falharem ou forem limitadas, com intervalos crescentes. Padrão: `3`. |
+| `--timeout SECONDS` | Tempo limite de cada requisição. Padrão: `30`. |
+| `--concurrency N` | Imagens baixadas em paralelo para cada volume ou capítulo. Padrão: `4`. Use `1` em conexões muito ruins. |
+| `--backend NAME` | `native` (padrão) ou `gallery-dl`. O backend `gallery-dl` só suporta `--format cbz`. |
+| `-q`, `--quiet` | Exibe somente erros e o resumo final. |
+| `--debug` | Exibe o traceback completo quando algo dá errado (útil para relatar bugs). |
 | `--help` | Exibe a ajuda da linha de comando. |
 | `--version` | Exibe a versão instalada. |
 
@@ -158,7 +173,10 @@ Os números dos volumes normalmente são preenchidos com dois dígitos, e os nú
 - **Uma URL de página de mangá é rejeitada:** inclua `--lang` e uma das opções `--volumes` ou `--chapters`.
 - **Uma URL direta de volume ou capítulo é rejeitada quando opções são fornecidas:** URLs diretas não podem ser combinadas com `--lang`, `--volumes` ou `--chapters`.
 - **Nenhum recurso é encontrado:** confira o idioma selecionado e os números de volumes ou capítulos disponíveis no MangaFire.
-- **Uma requisição falha:** confira a conexão com a internet e se o MangaFire está acessível; depois, tente novamente. As respostas do site e os recursos disponíveis podem mudar.
+- **Uma requisição falha:** confira a conexão com a internet e se o MangaFire está acessível; depois, tente novamente. Em conexões lentas ou instáveis, aumente `--retries` e `--timeout`.
+- **"MangaFire appears to have changed its website or API" (código de saída 4):** o site mudou de uma forma que esta versão não suporta. Atualize o mangafire-dl ou consulte as issues do projeto.
+- **Alguns itens falharam (código de saída 6):** os volumes ou capítulos que falharam são listados no final. Execute o mesmo comando novamente: arquivos concluídos são ignorados e apenas os que faltam são baixados.
+- **Códigos de saída:** `0` sucesso, `1` erro, `2` argumentos inválidos, `3` erro de rede, `4` o site mudou, `5` limite de requisições, `6` alguns downloads falharam, `130` interrompido.
 - **A versão portátil não inicia:** extraia o ZIP completo e mantenha `mangafire-dl.exe`, `Executar.bat` e `_internal` na mesma pasta.
 
 ## Limitações

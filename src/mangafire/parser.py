@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from urllib.parse import unquote, urlsplit
+from urllib.parse import SplitResult, unquote, urlsplit
+
+# Accept the canonical host and the common "www." form people copy.
+MANGAFIRE_HOSTS = ("mangafire.to", "www.mangafire.to")
 
 
 class InvalidMangaFireURLError(ValueError):
@@ -18,15 +21,15 @@ class DirectResource:
     resource_id: str
 
 
-def _parse_title_identifier(url: str) -> str:
-    """Extrai o identificador do título da URL."""
+def _split_title_url(url: str) -> tuple[SplitResult, list[str], str]:
+    """Valida uma URL de título e retorna suas partes e o identificador."""
 
     parsed = urlsplit(url)
 
     if parsed.scheme not in ("http", "https"):
         raise InvalidMangaFireURLError("A URL deve usar http ou https.")
 
-    if parsed.netloc != "mangafire.to":
+    if parsed.netloc not in MANGAFIRE_HOSTS:
         raise InvalidMangaFireURLError("A URL não pertence ao MangaFire.")
 
     parts = parsed.path.strip("/").split("/")
@@ -39,7 +42,13 @@ def _parse_title_identifier(url: str) -> str:
     if not identifier:
         raise InvalidMangaFireURLError("Não foi possível identificar o mangá.")
 
-    return identifier
+    return parsed, parts, identifier
+
+
+def _parse_title_identifier(url: str) -> str:
+    """Extrai o identificador do título da URL."""
+
+    return _split_title_url(url)[2]
 
 
 def parse_manga_id(url: str) -> str:
@@ -83,23 +92,7 @@ def parse_direct_resource_url(
     Retorna None quando a URL é apenas uma URL de título.
     """
 
-    parsed = urlsplit(url)
-
-    if parsed.scheme not in ("http", "https"):
-        raise InvalidMangaFireURLError("A URL deve usar http ou https.")
-
-    if parsed.netloc != "mangafire.to":
-        raise InvalidMangaFireURLError("A URL não pertence ao MangaFire.")
-
-    parts = parsed.path.strip("/").split("/")
-
-    if len(parts) < 2 or parts[0] != "title":
-        raise InvalidMangaFireURLError("A URL não é uma URL de título do MangaFire.")
-
-    identifier = unquote(parts[1])
-
-    if not identifier:
-        raise InvalidMangaFireURLError("Não foi possível identificar o mangá.")
+    _, parts, identifier = _split_title_url(url)
 
     if len(parts) == 2:
         return None
@@ -114,7 +107,7 @@ def parse_direct_resource_url(
     if not resource_id:
         raise InvalidMangaFireURLError("Não foi possível identificar o recurso.")
 
-    manga_url = f"{parsed.scheme}://{parsed.netloc}/title/{identifier}"
+    manga_url = f"https://mangafire.to/title/{identifier}"
 
     return DirectResource(
         url=url,
@@ -125,9 +118,22 @@ def parse_direct_resource_url(
 
 
 def normalize_manga_url(value: str) -> str:
-    """Convert a bare MangaFire manga ID into its canonical title URL."""
+    """Convert a manga ID or a MangaFire URL into its canonical form.
+
+    Bare IDs become title URLs. URLs on a MangaFire host are rewritten to
+    https://mangafire.to without query string, fragment or trailing slash,
+    so URLs built from them later stay valid. Other URLs are returned
+    unchanged and rejected by the parser functions.
+    """
+    value = value.strip()
+
     if value.startswith(("http://", "https://")):
-        return value
+        parsed = urlsplit(value)
+
+        if parsed.netloc not in MANGAFIRE_HOSTS:
+            return value
+
+        return f"https://mangafire.to/{parsed.path.strip('/')}"
 
     if value and value.isalnum():
         return f"https://mangafire.to/title/{value}"

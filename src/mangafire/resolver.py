@@ -3,7 +3,7 @@ from __future__ import annotations
 from .api import MangaFireAPI
 from .models import Chapter, Volume
 from .parser import parse_manga_id
-from .requests import DownloadRequest, Selection
+from .requests import DEFAULT_PREFERENCE, DownloadRequest, Selection
 
 
 class InvalidVolumeRangeError(ValueError):
@@ -49,6 +49,7 @@ class MangaFireResolver:
                 manga_id=manga_id,
                 language=request.language,
                 selections=request.selections,
+                prefer=request.prefer,
             )
 
         raise ValueError(f"Modo de download inválido: {request.mode}")
@@ -60,7 +61,7 @@ class MangaFireResolver:
     ) -> list[Volume]:
         """Lists all volumes available in the requested language."""
 
-        volumes = self.api.get_volumes(manga_id)
+        volumes = self.api.get_volumes(manga_id, language=language)
 
         matching_volumes = [volume for volume in volumes if volume.language == language]
 
@@ -80,7 +81,7 @@ class MangaFireResolver:
         if not selections:
             raise InvalidVolumeRangeError("Nenhuma seleção de volumes foi informada.")
 
-        volumes = self.api.get_volumes(manga_id)
+        volumes = self.api.get_volumes(manga_id, language=language)
 
         matching_volumes = [
             volume
@@ -103,6 +104,7 @@ class MangaFireResolver:
         self,
         manga_id: str,
         language: str,
+        prefer: str = DEFAULT_PREFERENCE,
     ) -> list[Chapter]:
         """Lists all chapters available in the requested language."""
 
@@ -111,13 +113,19 @@ class MangaFireResolver:
             language=language,
         )
 
-        return self._select_chapter_versions(chapters)
+        return self._select_chapter_versions(chapters, prefer=prefer)
 
     @staticmethod
     def _select_chapter_versions(
         chapters: list[Chapter],
+        prefer: str = DEFAULT_PREFERENCE,
     ) -> list[Chapter]:
-        """Selects one chapter version per number, preserving type preference."""
+        """Selects one chapter version per number, preserving type preference.
+
+        When a number has several versions, the version of the same type as
+        the previously selected chapter wins, so a reading run does not jump
+        between scanlations. Otherwise the type given by ``prefer`` wins.
+        """
 
         chapters_by_number: dict[float, list[Chapter]] = {}
 
@@ -150,7 +158,7 @@ class MangaFireResolver:
                         (
                             chapter
                             for chapter in candidates
-                            if chapter.type == "official"
+                            if chapter.type == prefer
                         ),
                         candidates[0],
                     )
@@ -165,6 +173,7 @@ class MangaFireResolver:
         manga_id: str,
         language: str,
         selections: tuple[Selection, ...],
+        prefer: str = DEFAULT_PREFERENCE,
     ) -> list[Chapter]:
         """Resolve capítulos conforme as seleções e o idioma."""
 
@@ -187,44 +196,4 @@ class MangaFireResolver:
             )
         ]
 
-        chapters_by_number: dict[float, list[Chapter]] = {}
-
-        for chapter in matching_chapters:
-            chapters_by_number.setdefault(
-                chapter.number,
-                [],
-            ).append(chapter)
-
-        resolved_chapters: list[Chapter] = []
-        preferred_type: str | None = None
-
-        for number in sorted(chapters_by_number):
-            candidates = chapters_by_number[number]
-
-            if len(candidates) == 1:
-                selected = candidates[0]
-
-            else:
-                selected = next(
-                    (
-                        chapter
-                        for chapter in candidates
-                        if chapter.type == preferred_type
-                    ),
-                    None,
-                )
-
-                if selected is None:
-                    selected = next(
-                        (
-                            chapter
-                            for chapter in candidates
-                            if chapter.type == "official"
-                        ),
-                        candidates[0],
-                    )
-
-            resolved_chapters.append(selected)
-            preferred_type = selected.type
-
-        return self._select_chapter_versions(matching_chapters)
+        return self._select_chapter_versions(matching_chapters, prefer=prefer)

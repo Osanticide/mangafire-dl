@@ -6,6 +6,11 @@ from typing import Literal, TypeAlias
 
 Selection: TypeAlias = tuple[float, float]
 
+ChapterType: TypeAlias = Literal["official", "unofficial"]
+
+# Version picked first when a chapter number has several versions.
+DEFAULT_PREFERENCE: ChapterType = "official"
+
 
 class InvalidSelectionError(ValueError):
     """Indica que uma seleção de capítulos ou volumes é inválida."""
@@ -69,3 +74,4 @@ class DownloadRequest:
     language: str
     mode: Literal["volumes", "chapters"]
     selections: tuple[Selection, ...]
+    prefer: ChapterType = DEFAULT_PREFERENCE

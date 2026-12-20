@@ -8,7 +8,7 @@ from mangafire.resolver import (
 
 
 class FakeMangaFireAPI:
-    def get_volumes(self, manga_id: str) -> list[Volume]:
+    def get_volumes(self, manga_id: str, language=None) -> list[Volume]:
         return [
             Volume(
                 id=100,

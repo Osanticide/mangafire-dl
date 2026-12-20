@@ -1,3 +1,4 @@
+cryptography>=42
 gallery-dl>=1.32.15,<2
 pytest>=9,<10
 requests>=2.32,<3
